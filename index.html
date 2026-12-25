@@ -17,6 +17,15 @@
     th,td{border-bottom-color:#333}
     input,select{background:#222;color:#eee;border:1px solid #444}
   }
+
+  details{margin-top:1.5rem;border:1px solid #ccc;border-radius:.5rem;padding:.75rem 1rem}
+  summary{cursor:pointer;font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem;margin-top:.75rem}
+  .grid label{font-size:.85rem;color:#666;display:flex;flex-direction:column;gap:.2rem}
+  button{font-size:1rem;padding:.5rem .9rem;margin:.6rem .4rem 0 0;cursor:pointer}
+  .badge{background:#b8860b;color:#fff;border-radius:.6rem;padding:.05rem .45rem;font-size:.75rem;margin-left:.4rem}
+  .del{color:#c00;cursor:pointer;margin-left:.5rem}
+  @media (prefers-color-scheme: dark){details{border-color:#444}.grid label{color:#aaa}button{background:#222;color:#eee;border:1px solid #444}}
 </style>
 </head>
 <body>
@@ -37,6 +46,25 @@
 <thead><tr><th>#</th><th>Vehicle</th><th>Miles</th><th>Price</th><th>Color</th></tr></thead>
 <tbody id="rows"></tbody>
 </table>
+
+<details id="admin">
+  <summary>➕ Add a car myself</summary>
+  <div class="grid">
+    <label>Year<input id="a_year" type="number" placeholder="2021"></label>
+    <label>Make<input id="a_make" placeholder="Kia"></label>
+    <label>Model<input id="a_model" placeholder="K5"></label>
+    <label>Trim<input id="a_trim" placeholder="LXS"></label>
+    <label>Mileage<input id="a_miles" type="number" placeholder="52028"></label>
+    <label>Price<input id="a_price" type="number" placeholder="19999"></label>
+    <label>Color<input id="a_color" placeholder="Ebony Black"></label>
+  </div>
+  <button id="a_add">Add to list</button>
+  <button id="a_export">Export my additions</button>
+  <p class="muted">Cars you add are saved in this browser and marked
+  <span class="badge">added by you</span>. They show in search right away.
+  To make them permanent for everyone, tap Export and send the file to Quill —
+  it'll be baked into the next update.</p>
+</details>
 <p class="muted">Static snapshot — no server, search runs in your browser.</p>
 
 <script>
@@ -48,7 +76,7 @@ function render() {
   const q = document.getElementById("q").value.trim().toLowerCase();
   const max = parseFloat(document.getElementById("max_price").value);
   const sort = document.getElementById("sort").value;
-  let list = VEHICLES.filter(v => {
+  let list = VEHICLES.concat(myCars().map((c,i)=>({...c,_i:i}))).filter(v => {
     if (q && !(v.year+" "+v.make+" "+v.model+" "+v.trim+" "+v.color).toLowerCase().includes(q)) return false;
     if (!isNaN(max) && (v.price == null || v.price > max)) return false;
     return true;
@@ -62,14 +90,59 @@ function render() {
   };
   list.sort(sorts[sort]);
   document.getElementById("status").textContent =
-    list.length + " of " + VEHICLES.length + " vehicles · updated " + UPDATED + " · oldest-listed first";
-  document.getElementById("rows").innerHTML = list.map(v =>
-    "<tr><td>"+v.lot_order+"</td><td>"+v.year+" "+v.make+" "+v.model+" "+v.trim+
-    "</td><td>"+fmt(v.mileage)+"</td><td>$"+fmt(v.price)+"</td><td>"+v.color+"</td></tr>"
-  ).join("");
+    list.length + " of " + (VEHICLES.length + myCars().length) + " vehicles · updated " + UPDATED + " · oldest-listed first";
+  document.getElementById("rows").innerHTML = list.map(v => {
+    const badge = v.mine ? '<span class="badge">added by you</span>' +
+      '<span class="del" onclick="deleteMine(' + v._i + ')">✕</span>' : "";
+    return "<tr><td>"+v.lot_order+"</td><td>"+v.year+" "+v.make+" "+v.model+" "+v.trim+badge+
+    "</td><td>"+fmt(v.mileage)+"</td><td>$"+fmt(v.price)+"</td><td>"+v.color+"</td></tr>";
+  }).join("");
 }
 for (const id of ["q","max_price","sort"])
   document.getElementById(id).addEventListener("input", render);
+
+// ---- Zach's additions (saved in this browser) ----
+const KEY = "sulys-my-additions";
+const myCars = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+const saveMine = list => localStorage.setItem(KEY, JSON.stringify(list));
+
+document.getElementById("a_add").addEventListener("click", () => {
+  const val = id => document.getElementById(id).value.trim();
+  const year = parseInt(val("a_year")), make = val("a_make"), model = val("a_model");
+  if (!year || !make || !model) { alert("Year, make and model are required."); return; }
+  const mine = myCars();
+  mine.push({
+    lot_order: "★",
+    year, make, model,
+    trim: val("a_trim"),
+    mileage: parseInt(val("a_miles")) || null,
+    price: parseInt(val("a_price")) || null,
+    color: val("a_color"),
+    mine: true,
+  });
+  saveMine(mine);
+  for (const id of ["a_year","a_make","a_model","a_trim","a_miles","a_price","a_color"])
+    document.getElementById(id).value = "";
+  render();
+});
+
+document.getElementById("a_export").addEventListener("click", () => {
+  const mine = myCars();
+  if (!mine.length) { alert("No additions yet."); return; }
+  const blob = new Blob([JSON.stringify(mine, null, 2)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "my-additions.json";
+  a.click();
+});
+
+function deleteMine(i) {
+  const mine = myCars();
+  mine.splice(i, 1);
+  saveMine(mine);
+  render();
+}
+
 render();
 </script>
 </body>
